@@ -442,7 +442,7 @@ def check_project_and_publish(page,state,p,args,temp,errors):
     # The same settings entry and cancellation work in both independent collections.
     library=project(state,'资料库删除验证')
     page.reload()
-    for name,tab in [(p['name'],'经验沉淀'),(library['name'],'资料库')]:
+    for name,tab in [(p['name'],'经验沉淀'),(library['name'],'总资料库')]:
         page.get_by_role('tab',name=tab,exact=True).click()
         page.get_by_role('button',name='编辑项目：'+name,exact=True).click()
         dialog=page.locator('.ckb-project-dialog');expect(dialog).to_be_visible()
