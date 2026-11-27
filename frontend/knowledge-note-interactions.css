@@ -1,0 +1,29 @@
+.kni{--kni-ink:var(--ckb-text,#17253b);--kni-muted:var(--ckb-muted,#53657c);--kni-line:var(--ckb-line,#dce4ef);--kni-surface:var(--ckb-surface,#fff);--kni-blue:#205cad;color:var(--kni-ink);background:var(--kni-surface);border-top:1px solid var(--kni-line);padding:20px clamp(14px,4vw,32px);line-height:1.55}
+.kni-actions,.kni header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.kni-actions{padding-bottom:14px;border-bottom:1px solid var(--kni-line);color:var(--kni-muted)}
+.kni h3{margin:16px 0 10px;font-size:19px}
+.kni button,.kni textarea{font:inherit;border:1px solid var(--kni-line);border-radius:6px;padding:8px 12px;min-height:44px;background:var(--kni-surface);color:inherit}
+.kni button{cursor:pointer}
+.kni button:disabled{cursor:default;opacity:.65}
+.kni :is(button,textarea):focus-visible{outline:2px solid #2873d5;outline-offset:2px}
+.kni button.kni-helpful{color:var(--kni-blue)}
+.kni-helpful[aria-pressed=true]{background:#e1edff;border-color:#c5dafa}
+.kni button.kni-primary{background:var(--kni-blue);border-color:var(--kni-blue);color:white}
+.kni-form{display:flex;align-items:flex-start;gap:8px}
+.kni-form textarea{flex:1;min-width:0;resize:vertical}
+.kni-thread{border-top:1px solid var(--kni-line);padding:14px 0;margin-top:14px}
+.kni-thread p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.kni header time,.kni-empty,.kni-counts{color:var(--kni-muted);font-size:13px}
+.kni-author{background:#e1edff;color:var(--kni-blue);border-radius:4px;padding:1px 5px;font-size:12px}
+.kni button.kni-reply-button{border:0;padding-left:0;background:none;color:var(--kni-blue)}
+.kni-replies{border-left:2px solid var(--kni-line);margin:8px 0 0 12px;padding-left:14px}
+.kni-replies article+article{margin-top:12px}
+.kni-error{color:#ad2727}
+.kni-counts{display:block;white-space:normal}
+.ckb-workbench-reader:where(:not(.ckb-reader-focused)) .ckb-original-pane:has(> .kni){overflow:auto;min-height:0}
+:where(.ckb-workbench-reader:not(.ckb-reader-focused)) .ckb-original-pane:has(> .kni) > :is(.ckb-native-document,.ckb-continuous-pdf){height:clamp(300px,55vh,650px);min-height:300px}
+@media(max-width:560px){.kni-form{flex-wrap:wrap}.kni-form textarea{flex-basis:100%}}
+
+.ckb-reader-focused .ckb-original-pane > .kni{display:none}
+.ckb-workbench-reader.ckb-reader-focused .ckb-original-pane:has(> .kni){flex:1;min-height:0;max-height:none}
+.ckb-workbench-reader.ckb-reader-focused .ckb-original-pane:has(> .kni) > .ckb-native-document{height:100%}

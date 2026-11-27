@@ -12,7 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, UniqueConstraint, select, update
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -73,6 +73,104 @@ class CompanyNotePublication(Base):
     content: Mapped[dict] = mapped_column(JSON)
     published_by: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class CompanyNoteHelpful(Base):
+    __tablename__ = 'company_note_helpful'
+    note_id: Mapped[str] = mapped_column(ForeignKey('company_notes.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class CompanyNoteComment(Base):
+    __tablename__ = 'company_note_comments'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    note_id: Mapped[str] = mapped_column(ForeignKey('company_notes.id', ondelete='CASCADE'), index=True)
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey('company_note_comments.id', ondelete='CASCADE'))
+    author: Mapped[str] = mapped_column(String(100))
+    author_id: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+def interaction_counts(db, note_ids):
+    counts = {note_id: {'helpful_count': 0, 'comment_count': 0} for note_id in note_ids}
+    if counts:
+        for model, key in ((CompanyNoteHelpful, 'helpful_count'), (CompanyNoteComment, 'comment_count')):
+            for note_id, count in db.execute(select(model.note_id, func.count()).where(
+                    model.note_id.in_(counts)).group_by(model.note_id)):
+                counts[note_id][key] = count
+    return counts
+
+
+def readable_publication(db, note_id, user, *, lock=False):
+    if lock:
+        db.scalar(select(CompanyNote).where(CompanyNote.id == note_id).with_for_update())
+    note, _ = find_note(db, note_id, user)
+    doc = db.get(CompanyDocument, note.current_document_id) if note.current_document_id else None
+    if not doc or doc.state != 'ready' or not can_read(doc, user):
+        raise HTTPException(404, '已发布笔记不存在或没有阅读权限。')
+    return note
+
+
+def comment_view(row, note):
+    return {'id': row.id, 'parent_id': row.parent_id, 'author': row.author,
+            'by_author': row.author == note.created_by, 'body': row.body,
+            'created_at': row.created_at.isoformat() + 'Z'}
+
+
+class HelpfulEdit(BaseModel):
+    helpful: bool = Field(strict=True)
+
+
+class NewComment(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
+    parent_id: str | None = Field(default=None, min_length=32, max_length=32)
+
+
+@notes_router.get('/notes/{note_id}/interactions')
+def note_interactions(note_id: str, user=Depends(kb.require_knowledge_user)):
+    with ws.SessionLocal() as db:
+        note = readable_publication(db, note_id, user)
+        comments = db.scalars(select(CompanyNoteComment).where(CompanyNoteComment.note_id == note_id)
+                              .order_by(CompanyNoteComment.created_at, CompanyNoteComment.id))
+        return {**interaction_counts(db, [note_id])[note_id],
+                'helpful': db.get(CompanyNoteHelpful, (note_id, user.id)) is not None,
+                'comments': [comment_view(comment, note) for comment in comments]}
+
+
+@notes_router.put('/notes/{note_id}/helpful')
+def set_note_helpful(note_id: str, body: HelpfulEdit, user=Depends(kb.require_knowledge_user)):
+    with ws.SessionLocal() as db:
+        readable_publication(db, note_id, user, lock=True)
+        existing = db.get(CompanyNoteHelpful, (note_id, user.id))
+        if body.helpful and not existing:
+            db.add(CompanyNoteHelpful(note_id=note_id, user_id=user.id))
+        elif not body.helpful and existing:
+            db.delete(existing)
+        db.flush()
+        result = {**interaction_counts(db, [note_id])[note_id], 'helpful': body.helpful}
+        db.commit()
+        return result
+
+
+@notes_router.post('/notes/{note_id}/comments', status_code=201)
+def add_note_comment(note_id: str, body: NewComment, user=Depends(kb.require_knowledge_user)):
+    message = body.body.strip()
+    if not message:
+        raise HTTPException(422, '请输入评论内容。')
+    with ws.SessionLocal() as db:
+        note = readable_publication(db, note_id, user, lock=True)
+        if body.parent_id:
+            parent = db.get(CompanyNoteComment, body.parent_id)
+            if not parent or parent.note_id != note_id or parent.parent_id:
+                raise HTTPException(422, '只能回复本篇笔记的主评论。')
+        row = CompanyNoteComment(id=uuid.uuid4().hex, note_id=note_id, parent_id=body.parent_id,
+                                 author=user.username, author_id=user.id, body=message)
+        db.add(row)
+        db.flush()
+        result = {**interaction_counts(db, [note_id])[note_id], 'comment': comment_view(row, note)}
+        db.commit()
+        return result
 
 
 def editable(note,user):

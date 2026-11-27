@@ -278,7 +278,14 @@ async def documents(page_number: int = Query(1, ge=1), page_size: int = Query(10
                 request_states.setdefault(request.document_id, request.status)
         docs = [doc for doc in docs if doc.id in latest and doc.state != 'deleted' and classification_allowed(doc, user)]
         start = (page_number - 1) * page_size
-        return {'documents': [serialize(doc, user, request_states.get(doc.id, '')) for doc in docs[start:start + page_size]],
+        items = [serialize(doc, user, request_states.get(doc.id, '')) for doc in docs[start:start + page_size]]
+        from company_notes import interaction_counts
+        counts = interaction_counts(db, {item['note_id'] for item in items
+                                         if item.get('note_id') and item['can_read'] and item['state'] == 'ready'})
+        for item in items:
+            if item.get('note_id') in counts and item['can_read'] and item['state'] == 'ready':
+                item.update(counts[item['note_id']])
+        return {'documents': items,
                 'total_count': len(docs), 'page_number': page_number, 'page_size': page_size, 'warning': warning}
 
 

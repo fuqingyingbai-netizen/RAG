@@ -42,8 +42,8 @@ def setup(monkeypatch, tmp_path):
     CompanyFileReceipt.__table__.create(engine)
     from company_recycle import RecycleItem
     RecycleItem.__table__.create(engine)
-    from company_notes import CompanyNote, CompanyNoteAsset, CompanyNotePublication
-    for model in (CompanyNote, CompanyNoteAsset, CompanyNotePublication):model.__table__.create(engine)
+    from company_notes import CompanyNote, CompanyNoteAsset, CompanyNotePublication, CompanyNoteHelpful, CompanyNoteComment
+    for model in (CompanyNote, CompanyNoteAsset, CompanyNotePublication, CompanyNoteHelpful, CompanyNoteComment):model.__table__.create(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(ws, 'SessionLocal', factory)
     import company_projects

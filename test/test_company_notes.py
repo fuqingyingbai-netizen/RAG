@@ -43,6 +43,36 @@ def ready(setup,note):
     ingestion.checkpoint(note['pending_document_id'],'test-worker',state='ready')
 
 
+def test_published_note_interactions_are_shared_and_drafts_are_excluded(setup):
+    _, note = create(setup)
+    path = '/company-knowledge/notes/' + note['id']
+    assert setup.client.get(path + '/interactions').status_code == 404
+    assert setup.client.put(path + '/helpful', json={'helpful': True}).status_code == 404
+    note = publish(setup, save(setup, note))
+    ready(setup, note)
+    setup.user.username, setup.user.id = 'bob', 2
+    for _ in range(2):
+        assert setup.client.put(path + '/helpful', json={'helpful': True}).json()['helpful_count'] == 1
+    root = setup.client.post(path + '/comments', json={'body': '补充披露时间'}).json()['comment']
+    assert root['author'] == 'bob' and not root['by_author']
+    assert setup.client.post(path + '/comments', json={'body': '  '}).status_code == 422
+    setup.user.username, setup.user.id = 'alice', 1
+    reply = setup.client.post(path + '/comments', json={'body': '已补充', 'parent_id': root['id']}).json()['comment']
+    assert reply['by_author'] and reply['parent_id'] == root['id']
+    assert setup.client.post(path + '/comments', json={'body': '第三层', 'parent_id': reply['id']}).status_code == 422
+    result = setup.client.get(path + '/interactions').json()
+    assert not result['helpful'] and result['helpful_count'] == 1 and result['comments'] == [root, reply]
+    item = setup.client.get('/company-knowledge/documents').json()['documents'][0]
+    assert item['helpful_count'] == 1 and item['comment_count'] == 2 and 'comments' not in item
+    setup.user.username, setup.user.id = 'bob', 2
+    assert setup.client.put(path + '/helpful', json={'helpful': False}).json()['helpful_count'] == 0
+    with setup.db() as db:
+        db.get(CompanyNote, note['id']).deleted_at = __import__('datetime').datetime.utcnow()
+        db.commit()
+    assert setup.client.get(path + '/interactions').status_code == 404
+    assert setup.client.post(path + '/comments', json={'body': '删除后评论'}).status_code == 404
+
+
 def test_private_draft_cas_history_and_resume(setup):
     p,note=create(setup);saved=save(setup,note)
     assert saved['revision']==2 and saved['created_by']=='alice'
